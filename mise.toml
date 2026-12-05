@@ -5,6 +5,7 @@ _.path = "~/Android/Sdk/platform-tools"
 
 [monorepo]
 config_roots = ["*"]
+lockfile     = true
 
 [tools]
 java = "temurin-25"
