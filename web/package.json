@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "@lucide/svelte": "^1.86.0",
-    "hono": "^4.13.22"
+    "hono": "^4.13.23"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
