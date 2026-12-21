@@ -137,6 +137,18 @@ void main() {
     ),
   );
 
+  Future<void> deleteFirstFromMenu(WidgetTester tester) async {
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> letUndoExpire(WidgetTester tester) async {
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+  }
+
   group('BookmarkListView', () {
     testWidgets('shows bookmarks after sync', (tester) async {
       await tester.pumpWidget(buildWidget());
@@ -258,41 +270,105 @@ void main() {
       expect(find.text('No bookmarks yet'), findsOneWidget);
     });
 
-    testWidgets('delete shows confirmation dialog', (tester) async {
+    testWidgets('delete hides the row, and is final once Undo expires', (tester) async {
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
 
-      final menuButtons = find.byType(PopupMenuButton<String>);
-      await tester.tap(menuButtons.first);
-      await tester.pumpAndSettle();
+      await deleteFirstFromMenu(tester);
 
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
+      expect(find.text('Deleted 1 bookmark'), findsOneWidget);
+      expect(find.text('Flutter'), findsNothing);
+      expect(await repo.getById('1'), isNotNull);
 
-      expect(find.text('Delete bookmark?'), findsOneWidget);
-
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Flutter'), findsOneWidget);
-    });
-
-    testWidgets('delete confirmation actually deletes', (tester) async {
-      await tester.pumpWidget(buildWidget());
-      await tester.pumpAndSettle();
-
-      final menuButtons = find.byType(PopupMenuButton<String>);
-      await tester.tap(menuButtons.first);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await letUndoExpire(tester);
       await syncService.idle;
 
-      expect(find.text('Bookmark deleted'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Flutter'), findsNothing);
+      expect(find.widgetWithText(FilterChip, 'mobile'), findsNothing);
+      expect(await repo.getById('1'), isNull);
+      expect(await repo.getDeleteCount(), 1);
+    });
+
+    testWidgets('Undo leaves no trace of the delete', (tester) async {
+      await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      await deleteFirstFromMenu(tester);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Flutter'), findsOneWidget);
+
+      await letUndoExpire(tester);
+      expect(find.text('Flutter'), findsOneWidget);
+      expect(await repo.getById('1'), isNotNull);
+      expect(await repo.getPendingDeletes(), isEmpty);
+      expect(await repo.getDeleteCount(), 0);
+    });
+
+    testWidgets('a sync does not bring back a row awaiting Undo', (tester) async {
+      await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      await deleteFirstFromMenu(tester);
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pumpAndSettle();
+      expect(find.text('Flutter'), findsNothing);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Flutter'), findsOneWidget);
+
+      await letUndoExpire(tester);
+    });
+
+    testWidgets('a second delete makes the first final', (tester) async {
+      await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      await deleteFirstFromMenu(tester);
+      await deleteFirstFromMenu(tester);
+      expect(await repo.getById('1'), isNull);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Flutter'), findsNothing);
+      expect(find.text('Dart Language'), findsOneWidget);
+
+      await letUndoExpire(tester);
+      expect(await repo.getById('2'), isNotNull);
+      expect(await repo.getDeleteCount(), 1);
+    });
+
+    testWidgets('leaving the app makes the delete final', (tester) async {
+      await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      await deleteFirstFromMenu(tester);
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      expect(await repo.getById('1'), isNull);
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(await repo.getDeleteCount(), 1);
+    });
+
+    testWidgets('closing the list makes the delete final', (tester) async {
+      await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      await deleteFirstFromMenu(tester);
+      await tester.pumpWidget(const SizedBox());
+      await syncService.idle;
+
+      expect(await repo.getById('1'), isNull);
+      expect(await repo.getDeleteCount(), 1);
     });
 
     testWidgets('offline delete removes the row and queues the delete', (tester) async {
@@ -312,20 +388,15 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(PopupMenuButton<String>).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await deleteFirstFromMenu(tester);
+      await letUndoExpire(tester);
       await offlineSync.idle;
 
-      expect(find.text('Bookmark deleted'), findsOneWidget);
       expect(find.text('Flutter'), findsNothing);
       expect(await repo.getPendingDeletes(), ['1']);
     });
 
-    testWidgets('failed delete keeps the row and shows the error', (tester) async {
+    testWidgets('failed delete brings the row back and shows the error', (tester) async {
       // Local storage fails to queue the delete, so nothing is left to sync
       // and the row must stay visible.
       repo = ThrowingDeleteQueueRepository();
@@ -342,32 +413,46 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(PopupMenuButton<String>).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await deleteFirstFromMenu(tester);
+      await letUndoExpire(tester);
 
       expect(find.textContaining('Failed to delete'), findsOneWidget);
       expect(find.text('Flutter'), findsOneWidget);
     });
 
-    testWidgets('cancelling a swipe delete brings the row back', (tester) async {
+    testWidgets('undoing a swipe delete brings the row back', (tester) async {
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
 
       final restingX = tester.getTopLeft(find.text('Flutter')).dx;
       await tester.drag(find.byType(Dismissible).first, const Offset(500, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Delete bookmark?'), findsOneWidget);
-      // The row stays swiped away while the dialog is up.
-      expect(tester.getTopLeft(find.text('Flutter')).dx, greaterThan(restingX + 100));
+      expect(find.text('Flutter'), findsNothing);
 
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Flutter')).dx, restingX);
+
+      await letUndoExpire(tester);
+    });
+
+    testWidgets('a swipe survives the row above being removed', (tester) async {
+      await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
 
-      expect(tester.getTopLeft(find.text('Flutter')).dx, restingX);
+      final second = find.widgetWithText(Dismissible, 'Dart Language');
+      await tester.drag(find.widgetWithText(Dismissible, 'Flutter'), const Offset(500, 0));
+      // One frame starts the first row's exit; the next is partway through it.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.drag(second, const Offset(500, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Flutter'), findsNothing);
+      expect(find.text('Dart Language'), findsNothing);
+
+      await letUndoExpire(tester);
+      expect(await repo.getDeleteCount(), 2);
     });
 
     testWidgets('swiping reveals the delete icon on the uncovered side', (tester) async {
@@ -604,13 +689,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Delete a bookmark
-      final menuButtons = find.byType(PopupMenuButton<String>);
-      await tester.tap(menuButtons.first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await deleteFirstFromMenu(tester);
+      await letUndoExpire(tester);
       await syncService.idle;
 
       // Open stats
@@ -867,64 +947,46 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dart Language'));
       await tester.pumpAndSettle();
-
       await tester.tap(find.byIcon(Icons.delete));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Delete 2 bookmarks?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
 
       expect(find.text('Deleted 2 bookmarks'), findsOneWidget);
       expect(find.text('Flutter'), findsNothing);
       expect(find.text('Dart Language'), findsNothing);
       expect(find.text('Interesting Article'), findsOneWidget);
-      // Selection mode exits once everything went through.
-      expect(find.text('2 selected'), findsNothing);
       expect(find.byType(FloatingActionButton), findsOneWidget);
+
+      await letUndoExpire(tester);
       expect(await repo.getDeleteCount(), 2);
     });
 
-    testWidgets('bulk delete can be cancelled', (tester) async {
+    testWidgets('one Undo restores a whole bulk delete', (tester) async {
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
 
       await tester.longPress(find.text('Flutter'));
       await tester.pumpAndSettle();
-
+      await tester.tap(find.text('Dart Language'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.delete));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
 
       expect(find.text('Flutter'), findsOneWidget);
-      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.text('Dart Language'), findsOneWidget);
+
+      await letUndoExpire(tester);
       expect(await repo.getDeleteCount(), 0);
     });
 
-    testWidgets('bulk delete singular wording for one bookmark', (tester) async {
-      await tester.pumpWidget(buildWidget());
-      await tester.pumpAndSettle();
-
-      await tester.longPress(find.text('Flutter'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byIcon(Icons.delete));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Delete 1 bookmark?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Deleted 1 bookmark'), findsOneWidget);
-    });
-
-    testWidgets('a bookmark that fails to delete stays selected', (tester) async {
+    testWidgets('only the bookmarks that fail to delete come back', (tester) async {
       repo = ThrowingDeleteQueueRepository(failFor: {'2'});
-      final client = http_testing.MockClient((request) async {
-        if (request.method == 'GET') return http.Response(jsonEncode(sampleJson()), 200);
-        return http.Response('', 204);
-      });
+      final client = http_testing.MockClient(
+        (request) async => request.method == 'GET'
+            ? http.Response(jsonEncode(sampleJson()), 200)
+            : http.Response('', 204),
+      );
       await tester.pumpWidget(buildWidget(overrideSyncService: makeSyncService(client)));
       await tester.pumpAndSettle();
 
@@ -932,17 +994,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dart Language'));
       await tester.pumpAndSettle();
-
       await tester.tap(find.byIcon(Icons.delete));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await tester.pumpAndSettle();
+      await letUndoExpire(tester);
 
-      expect(find.text('Deleted 1 bookmark, 1 failed'), findsOneWidget);
+      expect(find.textContaining('Failed to delete 1 bookmark'), findsOneWidget);
       expect(find.text('Flutter'), findsNothing);
-      // The failure keeps its row and its selection, ready for a retry.
       expect(find.text('Dart Language'), findsOneWidget);
-      expect(find.text('1 selected'), findsOneWidget);
     });
   });
 }

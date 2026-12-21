@@ -69,6 +69,15 @@ class _BookmarkListViewState extends State<BookmarkListView> {
 
   bool get _selectionMode => _selectedIds.isNotEmpty;
 
+  /// Deleted ids. They stay after [_commitDelete], or a load already in flight
+  /// could bring the row back.
+  final Set<String> _hiddenIds = {};
+
+  /// The latest delete, while it can still be undone.
+  Set<String> _undoableIds = {};
+
+  late final AppLifecycleListener _lifecycle;
+
   /// All tags in the library, for the filter chips and editor suggestions.
   /// Computed from the full collection, not the filtered view.
   Set<String> _allTags = {};
@@ -76,11 +85,14 @@ class _BookmarkListViewState extends State<BookmarkListView> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onHide: _onHide);
     _loadAndSync();
   }
 
   @override
   void dispose() {
+    _commitDelete();
+    _lifecycle.dispose();
     _bannerTimer?.cancel();
     _searchDebounce?.cancel();
     _searchFocusNode.dispose();
@@ -226,107 +238,69 @@ class _BookmarkListViewState extends State<BookmarkListView> {
     }
   }
 
-  Future<bool> _confirmDelete(Bookmark bookmark) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete bookmark?'),
-        content: Text(
-          'Are you sure you want to delete "${bookmark.title?.isNotEmpty == true ? bookmark.title! : bookmark.url}"?',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
-            child: const Text('Delete'),
+  /// Hide bookmarks now; they're really deleted once the Undo snackbar goes
+  /// away, or the app does.
+  void _delete(Set<String> ids) {
+    _commitDelete();
+    setState(() {
+      _hiddenIds.addAll(ids);
+      _selectedIds.removeAll(ids);
+    });
+    _undoableIds = ids;
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
+    messenger
+        .showSnackBar(
+          SnackBar(
+            content: Text('Deleted ${ids.length} bookmark${ids.length == 1 ? '' : 's'}'),
+            duration: const Duration(seconds: 6),
+            persist: false,
+            action: SnackBarAction(label: 'Undo', onPressed: () => _undoDelete(ids)),
           ),
-        ],
-      ),
-    );
-    return confirmed == true;
+        )
+        .closed
+        .then((_) {
+          if (identical(_undoableIds, ids)) _commitDelete();
+        });
   }
 
-  Future<void> _confirmAndDeleteFromMenu(Bookmark bookmark) async {
-    if (await _confirmDelete(bookmark) && await _deleteBookmark(bookmark) && mounted) {
-      _removeRow(bookmark);
-    }
+  void _undoDelete(Set<String> ids) {
+    if (!identical(_undoableIds, ids)) return;
+    _undoableIds = {};
+    setState(() => _hiddenIds.removeAll(ids));
   }
 
-  /// Leaves the row in place: callers remove it, so a swipe can let
-  /// [Dismissible] animate it out first.
-  Future<bool> _deleteBookmark(Bookmark bookmark) async {
-    final result = await widget.syncService.deleteBookmark(bookmark.id);
-    if (!mounted) return result.error == null;
-    if (result.error != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to delete: ${_friendlyError(result.error!)}')));
-      return false;
-    }
+  Future<void> _commitDelete() async {
+    final ids = _undoableIds;
+    if (ids.isEmpty) return;
+    _undoableIds = {};
+    final failures = (await widget.syncService.deleteBookmarks(ids)).failures;
+    if (!mounted) return;
     // The delete already happened, so the chip refresh is best-effort.
     var allTags = _allTags;
     try {
       allTags = await widget.repository.getAllTags();
     } catch (_) {}
-    if (!mounted) return true;
-    setState(() => _allTags = allTags);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bookmark deleted')));
-    return true;
-  }
-
-  void _removeRow(Bookmark bookmark) {
-    setState(() => _bookmarks.removeWhere((b) => b.id == bookmark.id));
-  }
-
-  Future<void> _confirmBulkDelete() async {
-    final ids = _selectedIds.toList();
-    if (ids.isEmpty) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete ${ids.length} bookmark${ids.length == 1 ? '' : 's'}?'),
-        content: const Text('This cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await _deleteBookmarks(ids);
-    }
-  }
-
-  Future<void> _deleteBookmarks(List<String> ids) async {
-    final result = await widget.syncService.deleteBookmarks(ids);
     if (!mounted) return;
-    // As in _deleteBookmark: the deletes already happened, so the chip refresh
-    // is best-effort.
-    var allTags = _allTags;
-    try {
-      allTags = await widget.repository.getAllTags();
-    } catch (_) {}
-    if (!mounted) return;
-    final deleted = result.deleted.toSet();
     setState(() {
-      _bookmarks.removeWhere((b) => deleted.contains(b.id));
-      // Whatever failed stays selected, so a retry doesn't need reselecting.
-      _selectedIds.removeAll(deleted);
+      _hiddenIds.removeAll(failures.keys);
       _allTags = allTags;
     });
+    if (failures.isEmpty) return;
+    final n = failures.length;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Failed to delete $n bookmark${n == 1 ? '' : 's'}: ${_friendlyError(failures.values.first)}',
+        ),
+      ),
+    );
+  }
 
-    final failed = result.failures.length;
-    final msg = switch ((deleted.length, failed)) {
-      (0, _) => 'Failed to delete: ${_friendlyError(result.failures.values.first)}',
-      (final n, 0) => 'Deleted $n bookmark${n == 1 ? '' : 's'}',
-      (final n, _) => 'Deleted $n bookmark${n == 1 ? '' : 's'}, $failed failed',
-    };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  /// Android may kill the app any time after this.
+  void _onHide() {
+    if (_undoableIds.isEmpty) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    _commitDelete();
   }
 
   void _copyUrl(Bookmark bookmark) {
@@ -454,6 +428,10 @@ class _BookmarkListViewState extends State<BookmarkListView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final visible = [
+      for (final b in _bookmarks)
+        if (!_hiddenIds.contains(b.id)) b,
+    ];
     return PopScope(
       canPop: !_showSearch && !_selectionMode,
       onPopInvokedWithResult: (didPop, _) {
@@ -483,7 +461,7 @@ class _BookmarkListViewState extends State<BookmarkListView> {
                   IconButton(
                     icon: const Icon(Icons.delete),
                     tooltip: 'Delete',
-                    onPressed: _confirmBulkDelete,
+                    onPressed: () => _delete({..._selectedIds}),
                   ),
                 ],
               )
@@ -591,7 +569,7 @@ class _BookmarkListViewState extends State<BookmarkListView> {
               // the content. Left to fade, the thumb has to be summoned by the
               // very scrolling it exists to replace, so on a list long enough
               // to drag through it stays put.
-              thumbVisibility: _bookmarks.length >= _kDragScrollThreshold,
+              thumbVisibility: visible.length >= _kDragScrollThreshold,
               child: RefreshIndicator(
                 onRefresh: () => _loadAndSync(force: true),
                 child: Stack(
@@ -635,7 +613,7 @@ class _BookmarkListViewState extends State<BookmarkListView> {
                             ),
                           ),
                         // Content
-                        if (_bookmarks.isEmpty)
+                        if (visible.isEmpty)
                           SliverFillRemaining(
                             child: _EmptyState(
                               hasFilters: _query.isNotEmpty || _selectedTag != null,
@@ -644,60 +622,68 @@ class _BookmarkListViewState extends State<BookmarkListView> {
                           )
                         else
                           SliverList(
-                            delegate: SliverChildBuilderDelegate((context, index) {
-                              final bookmark = _bookmarks[index];
-                              final card = _BookmarkCard(
-                                bookmark: bookmark,
-                                apiClient: widget.syncService.apiClient,
-                                selected: _selectedIds.contains(bookmark.id),
-                                selectionMode: _selectionMode,
-                                onTap: _selectionMode
-                                    ? () => _toggleSelection(bookmark.id)
-                                    : () => _openUrl(bookmark.url),
-                                onLongPress: () => _toggleSelection(bookmark.id),
-                                onEdit: () => _showEditDialog(bookmark),
-                                onDelete: () => _confirmAndDeleteFromMenu(bookmark),
-                                onSelect: () => _toggleSelection(bookmark.id),
-                                onCopy: () => _copyUrl(bookmark),
-                              );
-                              return Center(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 600),
-                                  child: _selectionMode
-                                      ? card
-                                      // Keeps the sliding card inside the column on wide screens.
-                                      : ClipRect(
-                                          child: Dismissible(
-                                            key: ValueKey(bookmark.id),
-                                            direction: DismissDirection.startToEnd,
-                                            confirmDismiss: (_) async =>
-                                                await _confirmDelete(bookmark) &&
-                                                await _deleteBookmark(bookmark),
-                                            onDismissed: (_) => _removeRow(bookmark),
-                                            background: Container(
-                                              alignment: Alignment.centerLeft,
-                                              padding: const EdgeInsets.only(left: 20),
-                                              margin: const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 4,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final bookmark = visible[index];
+                                final card = _BookmarkCard(
+                                  bookmark: bookmark,
+                                  apiClient: widget.syncService.apiClient,
+                                  selected: _selectedIds.contains(bookmark.id),
+                                  selectionMode: _selectionMode,
+                                  onTap: _selectionMode
+                                      ? () => _toggleSelection(bookmark.id)
+                                      : () => _openUrl(bookmark.url),
+                                  onLongPress: () => _toggleSelection(bookmark.id),
+                                  onEdit: () => _showEditDialog(bookmark),
+                                  onDelete: () => _delete({bookmark.id}),
+                                  onSelect: () => _toggleSelection(bookmark.id),
+                                  onCopy: () => _copyUrl(bookmark),
+                                );
+                                return Center(
+                                  key: ValueKey(bookmark.id),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 600),
+                                    child: _selectionMode
+                                        ? card
+                                        // Keeps the sliding card inside the column on wide screens.
+                                        : ClipRect(
+                                            child: Dismissible(
+                                              key: ValueKey(bookmark.id),
+                                              direction: DismissDirection.startToEnd,
+                                              onDismissed: (_) => _delete({bookmark.id}),
+                                              background: Container(
+                                                alignment: Alignment.centerLeft,
+                                                padding: const EdgeInsets.only(left: 20),
+                                                margin: const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 4,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .errorContainer,
+                                                  borderRadius: BorderRadius.circular(12),
+                                                ),
+                                                child: Icon(
+                                                  Icons.delete,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onErrorContainer,
+                                                ),
                                               ),
-                                              decoration: BoxDecoration(
-                                                color: Theme.of(context).colorScheme.errorContainer,
-                                                borderRadius: BorderRadius.circular(12),
-                                              ),
-                                              child: Icon(
-                                                Icons.delete,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onErrorContainer,
-                                              ),
+                                              child: card,
                                             ),
-                                            child: card,
                                           ),
-                                        ),
-                                ),
-                              );
-                            }, childCount: _bookmarks.length),
+                                  ),
+                                );
+                              },
+                              childCount: visible.length,
+                              // Without it, removing a row resets the ones below, dropping their swipes.
+                              findChildIndexCallback: (key) {
+                                final i = visible.indexWhere((b) => key == ValueKey(b.id));
+                                return i < 0 ? null : i;
+                              },
+                            ),
                           ),
                         // Extra bottom padding so the FAB doesn't obscure the last
                         // item. Scaffold floats the FAB clear of the system bars,
