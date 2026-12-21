@@ -585,11 +585,16 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
 
+      // The total ignores the active filter.
+      await tester.tap(find.widgetWithText(FilterChip, 'mobile'));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Florilegio'));
       await tester.pumpAndSettle();
 
       expect(find.text('Stats'), findsOneWidget);
-      expect(find.text('You have read 0 items.'), findsOneWidget);
+      expect(find.text('3 saved'), findsOneWidget);
+      expect(find.text('0 read'), findsOneWidget);
     });
 
     testWidgets('stats dialog shows correct count after delete', (tester) async {
@@ -612,7 +617,7 @@ void main() {
       await tester.tap(find.text('Florilegio'));
       await tester.pumpAndSettle();
 
-      expect(find.text('You have read 1 item.'), findsOneWidget);
+      expect(find.text('1 read'), findsOneWidget);
     });
 
     testWidgets('stats dialog reset button resets counter', (tester) async {
@@ -627,9 +632,9 @@ void main() {
       await tester.tap(find.text('Florilegio'));
       await tester.pumpAndSettle();
 
-      expect(find.text('You have read 5 items.'), findsOneWidget);
+      expect(find.text('5 read'), findsOneWidget);
 
-      await tester.tap(find.text('Reset'));
+      await tester.tap(find.text('Reset read count'));
       await tester.pumpAndSettle();
 
       // Dialog should be closed
@@ -639,7 +644,7 @@ void main() {
       await tester.tap(find.text('Florilegio'));
       await tester.pumpAndSettle();
 
-      expect(find.text('You have read 0 items.'), findsOneWidget);
+      expect(find.text('0 read'), findsOneWidget);
     });
 
     testWidgets('logo is not tappable during search', (tester) async {

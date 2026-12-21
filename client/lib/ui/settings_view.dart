@@ -3,7 +3,6 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:florilegio/data/api_client.dart';
-import 'package:florilegio/domain/bookmark_repository.dart';
 import 'package:florilegio/services/settings_service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,14 +14,11 @@ class SettingsView extends StatefulWidget {
   /// disposed) whenever credentials change, and this route may outlive that.
   final ValueGetter<BookmarkApiClient?>? apiClient;
 
-  final BookmarkRepository? repository;
-
   const SettingsView({
     super.key,
     required this.settings,
     this.showBackButton = true,
     this.apiClient,
-    this.repository,
   });
 
   @override
@@ -35,41 +31,12 @@ class _SettingsViewState extends State<SettingsView> {
   bool _dirty = false;
   bool _exporting = false;
   bool _importing = false;
-  String? _lastRefreshed;
-  int _queuedAdds = 0;
-  int _queuedDeletes = 0;
 
   @override
   void initState() {
     super.initState();
     _urlController = TextEditingController(text: widget.settings.baseUrl);
     _tokenController = TextEditingController(text: widget.settings.token);
-    _loadLastRefreshed();
-    _loadQueueSizes();
-  }
-
-  Future<void> _loadLastRefreshed() async {
-    final value = await widget.repository?.getLastRefreshed();
-    if (mounted) setState(() => _lastRefreshed = value);
-  }
-
-  Future<void> _loadQueueSizes() async {
-    final adds = await widget.repository?.getPendingCount();
-    final deletes = await widget.repository?.getPendingDeleteCount();
-    if (mounted) {
-      setState(() {
-        _queuedAdds = adds ?? 0;
-        _queuedDeletes = deletes ?? 0;
-      });
-    }
-  }
-
-  String get _queueLabel {
-    final parts = [
-      if (_queuedAdds > 0) '+$_queuedAdds',
-      if (_queuedDeletes > 0) '-$_queuedDeletes',
-    ];
-    return 'Bookmarks in queue: ${parts.join(' | ')}';
   }
 
   @override
@@ -176,21 +143,6 @@ class _SettingsViewState extends State<SettingsView> {
     }
   }
 
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-
-  /// Format an ISO-8601 timestamp as human-readable local time.
-  /// Falls back to the raw value.
-  String _formatTimestamp(String iso) {
-    final dt = DateTime.tryParse(iso)?.toLocal();
-    if (dt == null) return iso;
-    final hour = dt.hour.toString().padLeft(2, '0');
-    final minute = dt.minute.toString().padLeft(2, '0');
-    return '${_months[dt.month - 1]} ${dt.day}, ${dt.year} at $hour:$minute';
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Settings'), automaticallyImplyLeading: widget.showBackButton),
@@ -269,25 +221,6 @@ class _SettingsViewState extends State<SettingsView> {
                     )
                   : const Text('Import Bookmarks'),
             ),
-
-            if (_lastRefreshed != null) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Last refreshed: ${_formatTimestamp(_lastRefreshed!)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline),
-              ),
-            ],
-            if (_queuedAdds > 0 || _queuedDeletes > 0) ...[
-              const SizedBox(height: 24),
-              Text(
-                _queueLabel,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline),
-              ),
-            ],
           ],
         ),
       ),

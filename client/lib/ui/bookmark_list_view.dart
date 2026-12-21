@@ -5,6 +5,7 @@ import 'package:florilegio/domain/bookmark.dart';
 import 'package:florilegio/domain/bookmark_repository.dart';
 import 'package:florilegio/services/sync_service.dart';
 import 'package:florilegio/ui/bulk_tag_dialog.dart';
+import 'package:florilegio/ui/stats_dialog.dart';
 import 'package:florilegio/ui/tag_editor.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
@@ -336,25 +337,9 @@ class _BookmarkListViewState extends State<BookmarkListView> {
   }
 
   Future<void> _showStatsDialog() async {
-    final count = await widget.repository.getDeleteCount();
+    final dialog = await StatsDialog.load(widget.repository);
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Stats'),
-        content: Text('You have read $count ${count == 1 ? "item" : "items"}.'),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await widget.repository.resetDeleteCount();
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Reset'),
-          ),
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-        ],
-      ),
-    );
+    await showDialog<void>(context: context, builder: (_) => dialog);
   }
 
   void _showAddDialog() {

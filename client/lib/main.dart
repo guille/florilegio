@@ -166,12 +166,7 @@ class _HomeRouter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!settings.isConfigured || syncService == null) {
-      return SettingsView(
-        settings: settings,
-        showBackButton: false,
-        apiClient: apiClient,
-        repository: repository,
-      );
+      return SettingsView(settings: settings, showBackButton: false, apiClient: apiClient);
     }
     return BookmarkListView(
       repository: repository,
@@ -179,12 +174,8 @@ class _HomeRouter extends StatelessWidget {
       onSettingsTap: () {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => SettingsView(
-              settings: settings,
-              showBackButton: true,
-              apiClient: apiClient,
-              repository: repository,
-            ),
+            builder: (_) =>
+                SettingsView(settings: settings, showBackButton: true, apiClient: apiClient),
           ),
         );
       },
