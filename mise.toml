@@ -1,7 +1,8 @@
 monorepo_root = true
 
 [env]
-_.path = "~/Android/Sdk/platform-tools"
+_.path       = "~/Android/Sdk/platform-tools"
+FLUTTER_ROOT = { value = "{{ tools.flutter.path }}", tools = true }
 
 [monorepo]
 config_roots = ["*"]
@@ -42,7 +43,6 @@ hide = true
 run  = [
   "mise x -- dart --disable-analytics",
   "mise x -- flutter --disable-analytics",
-  'mise set --env=local FLUTTER_ROOT="$(mise where flutter)"',
 ]
 
 [tasks."setup:node"]
