@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:florilegio/data/api_client.dart';
 import 'package:florilegio/domain/bookmark.dart';
+import 'package:florilegio/domain/bookmark_repository.dart';
 import 'package:florilegio/main.dart' show buildTheme;
 import 'package:florilegio/services/sync_service.dart';
 import 'package:florilegio/ui/bookmark_list_view.dart';
@@ -12,6 +13,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/in_memory_repository.dart';
 import '../support/throwing_delete_queue_repository.dart';
+
+/// Reads take a few frames, as they do from disk.
+class _SlowRepository extends InMemoryBookmarkRepository {
+  @override
+  Future<List<Bookmark>> getAll({
+    String? query,
+    String? tag,
+    SortOrder order = SortOrder.newestFirst,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    return super.getAll(query: query, tag: tag, order: order);
+  }
+}
 
 void main() {
   late InMemoryBookmarkRepository repo;
@@ -133,14 +147,40 @@ void main() {
       expect(find.text('Interesting Article'), findsOneWidget);
     });
 
-    testWidgets('shows sync success banner', (tester) async {
+    testWidgets('only a manual sync shows the success banner', (tester) async {
       await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Flutter'), findsOneWidget);
+      expect(find.byType(MaterialBanner), findsNothing);
+
+      await tester.tap(find.byTooltip('Sync'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Synced'), findsOneWidget);
 
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('refreshing keeps the scroll position', (tester) async {
+      repo = _SlowRepository();
+      final client = http_testing.MockClient(
+        (_) async => http.Response(jsonEncode(manyJson()), 200),
+      );
+      await tester.pumpWidget(buildWidget(overrideSyncService: makeSyncService(client)));
       await tester.pumpAndSettle();
+
+      final scrollable = find.byType(CustomScrollView);
+      final controller = tester.widget<CustomScrollView>(scrollable).controller!..jumpTo(600);
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Sync'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(controller.offset, 600);
+
+      await tester.pump(const Duration(seconds: 4));
     });
 
     testWidgets('shows sync failure banner with retry', (tester) async {
@@ -328,6 +368,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.getTopLeft(find.text('Flutter')).dx, restingX);
+    });
+
+    testWidgets('swiping reveals the delete icon on the uncovered side', (tester) async {
+      await tester.pumpWidget(buildWidget());
+      await tester.pumpAndSettle();
+
+      final row = find.byType(Dismissible).first;
+      final left = tester.getTopLeft(row).dx;
+      final gesture = await tester.startGesture(tester.getCenter(row));
+      await gesture.moveBy(const Offset(40, 0));
+      await gesture.moveBy(const Offset(60, 0));
+      await tester.pump();
+
+      final icon = find.descendant(of: row, matching: find.byIcon(Icons.delete));
+      expect(tester.getTopRight(icon).dx, lessThan(left + 100));
+
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
     });
 
     testWidgets('popup menu shows Edit and Copy URL', (tester) async {

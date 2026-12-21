@@ -199,23 +199,17 @@ class _BookmarkListViewState extends State<BookmarkListView> {
       final result = await widget.syncService.sync(force: force);
       if (!mounted) return;
       if (result.success) {
-        String msg;
-        if (result.notModified) {
-          msg = 'Already up to date';
-          if (result.flushed > 0) {
-            msg += ' (${result.flushed} queued ${result.flushed == 1 ? "item" : "items"} pushed)';
-          }
-        } else {
-          msg = 'Synced ${result.count} bookmarks';
-          if (result.flushed > 0) {
-            msg += ' (${result.flushed} queued ${result.flushed == 1 ? "item" : "items"} pushed)';
-          }
+        if (!result.notModified) await _loadBookmarks();
+        // Only a sync the user asked for reports success.
+        if (!mounted || !force) return;
+        var msg = 'Synced ${result.count} bookmarks';
+        if (result.flushed > 0) {
+          msg += ' (${result.flushed} queued ${result.flushed == 1 ? "item" : "items"} pushed)';
         }
         setState(() {
           _syncMessage = msg;
           _syncSuccess = true;
         });
-        if (!result.notModified) await _loadBookmarks();
       } else {
         setState(() {
           _syncMessage = 'Sync failed: ${_friendlyError(result.exception!)}';
@@ -615,117 +609,133 @@ class _BookmarkListViewState extends State<BookmarkListView> {
               thumbVisibility: _bookmarks.length >= _kDragScrollThreshold,
               child: RefreshIndicator(
                 onRefresh: () => _loadAndSync(force: true),
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  slivers: [
-                    // Tag filter chips
-                    if ((_allTags.isNotEmpty || _selectedTag != null) && !_loading)
-                      SliverToBoxAdapter(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 600),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              // A horizontal ListView would force a tight height on
-                              // the chips, clipping them off-centre.
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: 6,
-                                children: [
-                                  // Keep the selected chip visible even when its
-                                  // last bookmark is gone, so it can be deselected.
-                                  for (final tag in {..._allTags, ?_selectedTag}.toList()..sort())
-                                    FilterChip(
-                                      label: Text(tag),
-                                      selected: _selectedTag == tag,
-                                      onSelected: (selected) {
-                                        setState(() => _selectedTag = selected ? tag : null);
-                                        _loadBookmarks();
-                                      },
-                                    ),
-                                ],
+                child: Stack(
+                  children: [
+                    CustomScrollView(
+                      controller: _scrollController,
+                      slivers: [
+                        // Tag filter chips
+                        if (_allTags.isNotEmpty || _selectedTag != null)
+                          SliverToBoxAdapter(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 600),
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  // A horizontal ListView would force a tight height on
+                                  // the chips, clipping them off-centre.
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: 6,
+                                    children: [
+                                      // Keep the selected chip visible even when its
+                                      // last bookmark is gone, so it can be deselected.
+                                      for (final tag in {
+                                        ..._allTags,
+                                        ?_selectedTag,
+                                      }.toList()..sort())
+                                        FilterChip(
+                                          label: Text(tag),
+                                          selected: _selectedTag == tag,
+                                          onSelected: (selected) {
+                                            setState(() => _selectedTag = selected ? tag : null);
+                                            _loadBookmarks();
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    // Content
-                    if (_loading)
-                      const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
-                    else if (_bookmarks.isEmpty)
-                      SliverFillRemaining(
-                        child: _EmptyState(
-                          hasFilters: _query.isNotEmpty || _selectedTag != null,
-                          onClearFilters: _clearFilters,
-                        ),
-                      )
-                    else
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final bookmark = _bookmarks[index];
-                          final card = _BookmarkCard(
-                            bookmark: bookmark,
-                            apiClient: widget.syncService.apiClient,
-                            selected: _selectedIds.contains(bookmark.id),
-                            selectionMode: _selectionMode,
-                            onTap: _selectionMode
-                                ? () => _toggleSelection(bookmark.id)
-                                : () => _openUrl(bookmark.url),
-                            onLongPress: () => _toggleSelection(bookmark.id),
-                            onEdit: () => _showEditDialog(bookmark),
-                            onDelete: () => _confirmAndDeleteFromMenu(bookmark),
-                            onSelect: () => _toggleSelection(bookmark.id),
-                            onCopy: () => _copyUrl(bookmark),
-                          );
-                          return Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 600),
-                              child: _selectionMode
-                                  ? card
-                                  // Keeps the sliding card inside the column on wide screens.
-                                  : ClipRect(
-                                      child: Dismissible(
-                                        key: ValueKey(bookmark.id),
-                                        direction: DismissDirection.startToEnd,
-                                        confirmDismiss: (_) async =>
-                                            await _confirmDelete(bookmark) &&
-                                            await _deleteBookmark(bookmark),
-                                        onDismissed: (_) => _removeRow(bookmark),
-                                        background: Container(
-                                          alignment: Alignment.centerRight,
-                                          padding: const EdgeInsets.only(right: 20),
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context).colorScheme.errorContainer,
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Icon(
-                                            Icons.delete,
-                                            color: Theme.of(context).colorScheme.onErrorContainer,
+                        // Content
+                        if (_bookmarks.isEmpty)
+                          SliverFillRemaining(
+                            child: _EmptyState(
+                              hasFilters: _query.isNotEmpty || _selectedTag != null,
+                              onClearFilters: _clearFilters,
+                            ),
+                          )
+                        else
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate((context, index) {
+                              final bookmark = _bookmarks[index];
+                              final card = _BookmarkCard(
+                                bookmark: bookmark,
+                                apiClient: widget.syncService.apiClient,
+                                selected: _selectedIds.contains(bookmark.id),
+                                selectionMode: _selectionMode,
+                                onTap: _selectionMode
+                                    ? () => _toggleSelection(bookmark.id)
+                                    : () => _openUrl(bookmark.url),
+                                onLongPress: () => _toggleSelection(bookmark.id),
+                                onEdit: () => _showEditDialog(bookmark),
+                                onDelete: () => _confirmAndDeleteFromMenu(bookmark),
+                                onSelect: () => _toggleSelection(bookmark.id),
+                                onCopy: () => _copyUrl(bookmark),
+                              );
+                              return Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 600),
+                                  child: _selectionMode
+                                      ? card
+                                      // Keeps the sliding card inside the column on wide screens.
+                                      : ClipRect(
+                                          child: Dismissible(
+                                            key: ValueKey(bookmark.id),
+                                            direction: DismissDirection.startToEnd,
+                                            confirmDismiss: (_) async =>
+                                                await _confirmDelete(bookmark) &&
+                                                await _deleteBookmark(bookmark),
+                                            onDismissed: (_) => _removeRow(bookmark),
+                                            background: Container(
+                                              alignment: Alignment.centerLeft,
+                                              padding: const EdgeInsets.only(left: 20),
+                                              margin: const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context).colorScheme.errorContainer,
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                              child: Icon(
+                                                Icons.delete,
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onErrorContainer,
+                                              ),
+                                            ),
+                                            child: card,
                                           ),
                                         ),
-                                        child: card,
-                                      ),
-                                    ),
-                            ),
-                          );
-                        }, childCount: _bookmarks.length),
-                      ),
-                    // Extra bottom padding so the FAB doesn't obscure the last
-                    // item. Scaffold floats the FAB clear of the system bars,
-                    // so that inset stacks on top of the FAB's own height.
-                    SliverPadding(
-                      padding: EdgeInsets.only(
-                        bottom:
-                            kFloatingActionButtonMargin +
-                            kFabHeight +
-                            MediaQuery.viewPaddingOf(context).bottom,
-                      ),
+                                ),
+                              );
+                            }, childCount: _bookmarks.length),
+                          ),
+                        // Extra bottom padding so the FAB doesn't obscure the last
+                        // item. Scaffold floats the FAB clear of the system bars,
+                        // so that inset stacks on top of the FAB's own height.
+                        SliverPadding(
+                          padding: EdgeInsets.only(
+                            bottom:
+                                kFloatingActionButtonMargin +
+                                kFabHeight +
+                                MediaQuery.viewPaddingOf(context).bottom,
+                          ),
+                        ),
+                      ],
                     ),
+                    // Covers the list rather than replacing it, which would lose
+                    // the scroll position.
+                    if (_loading)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: theme.colorScheme.surface,
+                          child: const Center(child: CircularProgressIndicator()),
+                        ),
+                      ),
                   ],
                 ),
               ),
