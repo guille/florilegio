@@ -70,9 +70,9 @@
     <p class="label">Add existing</p>
     <div class="chips">
       {#each suggestions as tag (tag)}
-        <button type="button" class="chip" onclick={() => editor.add(tag)}
-          ><Plus size={15} />{tag}</button
-        >
+        <button type="button" class="chip" onclick={() => editor.add(tag)}>
+          <Plus size={15} />{tag}
+        </button>
       {/each}
     </div>
   {/if}

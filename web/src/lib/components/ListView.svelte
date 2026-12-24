@@ -228,9 +228,9 @@
         <BookmarkPlus size={56} strokeWidth={1.25} />
         <h2>No bookmarks yet</h2>
         <p>Paste a link anywhere on this page, drop one onto it, or press <kbd>n</kbd>.</p>
-        <button class="btn filled" onclick={() => (modal = { kind: "add" })}
-          ><Plus size={18} />Add bookmark</button
-        >
+        <button class="btn filled" onclick={() => (modal = { kind: "add" })}>
+          <Plus size={18} />Add bookmark
+        </button>
       </div>
     {/if}
   {:else}
@@ -271,9 +271,9 @@
       {/each}
     </ul>
     <p class="footer">
-      <button class="btn text" onclick={() => (modal = { kind: "shortcuts" })}
-        >Press <kbd>?</kbd> for keyboard shortcuts</button
-      >
+      <button class="btn text" onclick={() => (modal = { kind: "shortcuts" })}>
+        Press <kbd>?</kbd> for keyboard shortcuts
+      </button>
     </p>
   {/if}
 </main>

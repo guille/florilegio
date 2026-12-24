@@ -71,8 +71,9 @@
 </script>
 
 {#snippet marked(text: string)}
-  {#each highlight(text, query) as part}{#if part.hit}<mark>{part.text}</mark
-      >{:else}{part.text}{/if}{/each}
+  {#each highlight(text, query) as part}{#if part.hit}<mark>
+        {part.text}
+      </mark>{:else}{part.text}{/if}{/each}
 {/snippet}
 
 <li
@@ -104,9 +105,9 @@
     onclick={(e) => ontoggle(e.shiftKey)}
   >
     <Favicon {host} />
-    <span class="box"
-      >{#if selected}<Check size={15} strokeWidth={3} />{/if}</span
-    >
+    <span class="box">
+      {#if selected}<Check size={15} strokeWidth={3} />{/if}
+    </span>
   </button>
 
   <div class="body">
@@ -123,9 +124,9 @@
     <div class="meta">
       <span class="host">{@render marked(host)}</span>
       <span class="dot" aria-hidden="true"></span>
-      <time datetime={bookmark.createdAt} title={formatDate(bookmark.createdAt)}
-        >{timeAgo(bookmark.createdAt, now())}</time
-      >
+      <time datetime={bookmark.createdAt} title={formatDate(bookmark.createdAt)}>
+        {timeAgo(bookmark.createdAt, now())}
+      </time>
       {#if bookmark.tags.length}
         <span class="tags">
           {#each shownTags as tag (tag)}
@@ -133,8 +134,10 @@
               class="tag"
               class:active={tag === activeTag}
               title="Show only “{tag}”"
-              onclick={() => ontag(tag)}>{@render marked(tag)}</button
+              onclick={() => ontag(tag)}
             >
+              {@render marked(tag)}
+            </button>
           {/each}
           {#if hiddenTags.length}
             <span class="more-tags" title={hiddenTags.join(", ")}>+{hiddenTags.length}</span>
@@ -146,15 +149,15 @@
 
   {#if showActions}
     <div class="actions">
-      <button class="icon-btn small" title="Edit (e)" aria-label="Edit" onclick={onedit}
-        ><Pencil size={16} /></button
-      >
-      <button class="icon-btn small" title="Copy URL (c)" aria-label="Copy URL" onclick={oncopy}
-        ><Copy size={16} /></button
-      >
-      <button class="icon-btn small" title="Delete (#)" aria-label="Delete" onclick={ondelete}
-        ><Trash2 size={16} /></button
-      >
+      <button class="icon-btn small" title="Edit (e)" aria-label="Edit" onclick={onedit}>
+        <Pencil size={16} />
+      </button>
+      <button class="icon-btn small" title="Copy URL (c)" aria-label="Copy URL" onclick={oncopy}>
+        <Copy size={16} />
+      </button>
+      <button class="icon-btn small" title="Delete (#)" aria-label="Delete" onclick={ondelete}>
+        <Trash2 size={16} />
+      </button>
     </div>
   {:else if !canHover.current}
     <!-- Touch: nothing to hover, so one menu button stands in for the toolbar. -->

@@ -171,9 +171,9 @@
         {#if testError}
           <button class="btn text" value="force" disabled={!dirty || !complete}>Save anyway</button>
         {/if}
-        <button class="btn filled" disabled={!dirty || !complete || testing}
-          >{testing ? "Checking…" : "Save"}</button
-        >
+        <button class="btn filled" disabled={!dirty || !complete || testing}>
+          {testing ? "Checking…" : "Save"}
+        </button>
       </div>
     </form>
   </section>

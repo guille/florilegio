@@ -31,9 +31,9 @@
         {#if toast.action}
           <button class="action" onclick={() => toasts.act()}>{toast.action.label}</button>
         {/if}
-        <button class="close" aria-label="Dismiss" onclick={() => toasts.dismiss()}
-          ><X size={16} /></button
-        >
+        <button class="close" aria-label="Dismiss" onclick={() => toasts.dismiss()}>
+          <X size={16} />
+        </button>
       </div>
     {/key}
   {/if}

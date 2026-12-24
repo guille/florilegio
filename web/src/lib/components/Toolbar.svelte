@@ -99,9 +99,9 @@
         Select all
       </button>
       <span class="spacer"></span>
-      <button class="btn tonal" aria-label="Edit tags" onclick={onbulktags}
-        ><Tags size={18} /><span>Edit tags</span></button
-      >
+      <button class="btn tonal" aria-label="Edit tags" onclick={onbulktags}>
+        <Tags size={18} /><span>Edit tags</span>
+      </button>
       <button
         class="icon-btn"
         aria-label="Delete selected"
@@ -143,8 +143,10 @@
           onclick={() => {
             view.query = "";
             search.focus();
-          }}><X size={17} /></button
+          }}
         >
+          <X size={17} />
+        </button>
       {:else}
         <kbd aria-hidden="true">/</kbd>
       {/if}
@@ -191,9 +193,9 @@
         >
           <ArrowDownUp size={20} />
         </button>
-        <a class="icon-btn" href="#/settings" aria-label="Settings" title="Settings"
-          ><Settings size={20} /></a
-        >
+        <a class="icon-btn" href="#/settings" aria-label="Settings" title="Settings">
+          <Settings size={20} />
+        </a>
         <button
           class="btn filled add"
           title="Add bookmark (n)"
@@ -210,9 +212,9 @@
     <div class="banner" class:error={!library.banner.ok} role="status">
       <span>{library.banner.message}</span>
       {#if !library.banner.ok}
-        <button class="btn text" onclick={() => library.sync({ force: true, manual: true })}
-          >Retry</button
-        >
+        <button class="btn text" onclick={() => library.sync({ force: true, manual: true })}>
+          Retry
+        </button>
       {/if}
       <button class="btn text" onclick={() => library.dismissBanner()}>Dismiss</button>
     </div>
@@ -220,9 +222,9 @@
 </header>
 
 {#if !selecting}
-  <button class="btn filled fab" aria-label="Add bookmark" onclick={onadd}
-    ><Plus size={24} /></button
-  >
+  <button class="btn filled fab" aria-label="Add bookmark" onclick={onadd}>
+    <Plus size={24} />
+  </button>
 {/if}
 
 <div
@@ -240,13 +242,13 @@
       aria-checked={view.sort === order}
       onclick={() => pickSort(order as SortOrder)}
     >
-      <span class="tick"
-        >{#if view.sort === order}<Check size={16} />{/if}</span
-      >
+      <span class="tick">
+        {#if view.sort === order}<Check size={16} />{/if}
+      </span>
       {label}
-      {#if order === "random" && view.sort === "random"}<span class="hint"
-          >· again to reshuffle</span
-        >{/if}
+      {#if order === "random" && view.sort === "random"}<span class="hint">
+          · again to reshuffle
+        </span>{/if}
     </button>
   {/each}
 </div>
