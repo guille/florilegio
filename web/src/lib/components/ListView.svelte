@@ -213,7 +213,9 @@
 
   {#if neverSynced && library.syncing}
     <ul class="list panel skeleton" aria-label="Loading">
-      {#each { length: 6 }}<li><span></span><span></span></li>{/each}
+      {#each { length: 6 }}
+        <li><span></span><span></span></li>
+      {/each}
     </ul>
   {:else if view.visible.length === 0}
     {#if view.hasFilters}
@@ -279,13 +281,15 @@
 </main>
 
 {#if dragging}
-  <div class="drop" aria-hidden="true"><div><BookmarkPlus size={40} />Drop to save</div></div>
+  <div class="drop" aria-hidden="true">
+    <div><BookmarkPlus size={40} />Drop to save</div>
+  </div>
 {/if}
 
 {#if modal?.kind === "add"}
   <AddDialog onsave={(url) => view.save(url)} onclose={() => (modal = null)} />
 {:else if modal?.kind === "edit"}
-  {@const { bookmark } = modal}
+  {const { bookmark } = $derived(modal)}
   <EditDialog
     {bookmark}
     library={library.allTags}

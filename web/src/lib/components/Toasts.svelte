@@ -19,7 +19,7 @@
 
 <div class="toasts" role="status" aria-live="polite">
   {#if toasts.current}
-    {@const toast = toasts.current}
+    {const toast = $derived(toasts.current)}
     {#key toast.id}
       <div
         class="toast"

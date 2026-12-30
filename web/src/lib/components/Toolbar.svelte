@@ -79,7 +79,7 @@
   }
 </script>
 
-<header class="app-bar bar" class:selecting class:searching class:scrolled>
+<header class={["app-bar bar", { selecting, searching, scrolled }]}>
   <div class="inner">
     {#if selecting}
       <button
@@ -174,8 +174,7 @@
           </button>
         {/if}
         <button
-          class="icon-btn"
-          class:spinning={library.syncing}
+          class={["icon-btn", { spinning: library.syncing }]}
           aria-label="Sync"
           title={syncStatus}
           disabled={library.syncing}
@@ -209,7 +208,7 @@
   </div>
 
   {#if library.banner}
-    <div class="banner" class:error={!library.banner.ok} role="status">
+    <div class={["banner", { error: !library.banner.ok }]} role="status">
       <span>{library.banner.message}</span>
       {#if !library.banner.ok}
         <button class="btn text" onclick={() => library.sync({ force: true, manual: true })}>
@@ -246,9 +245,9 @@
         {#if view.sort === order}<Check size={16} />{/if}
       </span>
       {label}
-      {#if order === "random" && view.sort === "random"}<span class="hint">
-          · again to reshuffle
-        </span>{/if}
+      {#if order === "random" && view.sort === "random"}
+        <span class="hint">· again to reshuffle</span>
+      {/if}
     </button>
   {/each}
 </div>

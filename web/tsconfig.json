@@ -15,5 +15,6 @@
       "$worker": ["../worker/.types/src/index.d.ts"]
     }
   },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }],
   "include": ["src/**/*", "test/**/*", "vite.config.ts"]
 }

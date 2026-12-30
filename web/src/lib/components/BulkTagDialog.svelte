@@ -53,9 +53,7 @@
       {#each active as [tag, state] (tag)}
         <button
           type="button"
-          class="chip"
-          class:on={state === "all"}
-          class:some={state === "some"}
+          class={["chip", { on: state === "all", some: state === "some" }]}
           title={state === "all" ? "On all — click to remove" : "On some — click to add to all"}
           onclick={() => editor.toggle(tag)}
         >

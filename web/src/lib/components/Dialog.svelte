@@ -45,7 +45,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
   bind:this={dialog}
-  class:wide
+  class={{ wide }}
   {onclose}
   onpointerdown={(e) => (downOnBackdrop = e.target === e.currentTarget)}
   onclick={(e) => downOnBackdrop && e.target === e.currentTarget && e.currentTarget.close()}

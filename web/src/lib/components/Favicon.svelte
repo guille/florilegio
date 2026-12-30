@@ -14,7 +14,7 @@
     whenNear(node, () => faviconFor(host).then((url) => (url ? (src = url) : (failed = true))));
 </script>
 
-<span class="tile" class:monogram={failed} style:--hue={hue} {@attach lazy}>
+<span class={["tile", { monogram: failed }]} style:--hue={hue} {@attach lazy}>
   {#if src}
     <img {src} alt="" width="18" height="18" />
   {:else if failed}

@@ -71,16 +71,19 @@
 </script>
 
 {#snippet marked(text: string)}
-  {#each highlight(text, query) as part}{#if part.hit}<mark>
+  {#each highlight(text, query) as part}
+    {#if part.hit}
+      <mark>
         {part.text}
-      </mark>{:else}{part.text}{/if}{/each}
+      </mark>
+    {:else}
+      {part.text}
+    {/if}
+  {/each}
 {/snippet}
 
 <li
-  class="row"
-  class:selected
-  class:selecting
-  class:highlighted
+  class={["row", { selected, selecting, highlighted }]}
   onfocusin={() => {
     focused = true;
     onfocus(true);
@@ -131,8 +134,7 @@
         <span class="tags">
           {#each shownTags as tag (tag)}
             <button
-              class="tag"
-              class:active={tag === activeTag}
+              class={["tag", { active: tag === activeTag }]}
               title="Show only “{tag}”"
               onclick={() => ontag(tag)}
             >
